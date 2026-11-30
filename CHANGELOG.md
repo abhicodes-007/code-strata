@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Redesigned page: graphite and lime palette with neutral layer colours, embedded Instrument Sans and IBM Plex Mono, light and dark themes, one large break count, narrow-screen layout.
+- Larger generated sample (148 modules, 6 layers, 14 planted breaks, one module that five layers import up into) and a scripted tour (GIF, mp4, webm) for the README.
+- GitHub Pages demo from `docs/index.html`.
+
 ## 0.1.0
 
 - First release: `init`, `scan`, `build`; Python (ast), JS/TS (regex) and Go (`go list`) scanners.

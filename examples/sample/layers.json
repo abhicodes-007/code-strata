@@ -1,5 +1,5 @@
 {
-  "name": "Shop (sample)",
+  "name": "Crumb Wholesale (sample)",
   "language": "python",
   "roots": [
     "."
@@ -8,98 +8,184 @@
   "component_depth": 2,
   "bands": [
     {
-      "name": "interface",
-      "color": "#FFAD66"
+      "name": "edge",
+      "color": "#EDEDEA"
+    },
+    {
+      "name": "workflows",
+      "color": "#C9CBCD"
     },
     {
       "name": "services",
-      "color": "#B68AFF"
+      "color": "#A6A9AD"
     },
     {
       "name": "domain",
-      "color": "#55A6FF"
+      "color": "#868A8F"
     },
     {
-      "name": "infrastructure",
-      "color": "#55D9B0"
+      "name": "adapters",
+      "color": "#6B6F75"
     },
     {
-      "name": "foundation",
-      "color": "#B7C7DF"
+      "name": "platform",
+      "color": "#53575D"
     }
   ],
   "allow": {
-    "interface": [
+    "edge": [
+      "workflows",
       "services",
       "domain",
-      "foundation"
+      "platform"
+    ],
+    "workflows": [
+      "services",
+      "domain",
+      "platform"
     ],
     "services": [
       "domain",
-      "infrastructure",
-      "foundation"
+      "adapters",
+      "platform"
     ],
     "domain": [
-      "foundation"
+      "platform"
     ],
-    "infrastructure": [
+    "adapters": [
       "domain",
-      "foundation"
+      "platform"
     ],
-    "foundation": []
+    "platform": []
   },
   "place": [
     {
-      "prefix": "shop.cli",
-      "band": "interface"
-    },
-    {
-      "prefix": "shop.api",
-      "band": "interface"
-    },
-    {
-      "prefix": "shop.orders",
+      "prefix": "crumb.accounts",
       "band": "services"
     },
     {
-      "prefix": "shop.billing",
-      "band": "services"
+      "prefix": "crumb.backoffice",
+      "band": "edge"
     },
     {
-      "prefix": "shop.inventory",
-      "band": "services"
+      "prefix": "crumb.cache",
+      "band": "adapters"
     },
     {
-      "prefix": "shop.accounts",
-      "band": "services"
+      "prefix": "crumb.card_gateway",
+      "band": "adapters"
     },
     {
-      "prefix": "shop.models",
+      "prefix": "crumb.conf",
+      "band": "platform"
+    },
+    {
+      "prefix": "crumb.customers",
       "band": "domain"
     },
     {
-      "prefix": "shop.db",
-      "band": "infrastructure"
+      "prefix": "crumb.depots",
+      "band": "domain"
     },
     {
-      "prefix": "shop.cache",
-      "band": "infrastructure"
+      "prefix": "crumb.dough_planning",
+      "band": "workflows"
     },
     {
-      "prefix": "shop.mail",
-      "band": "infrastructure"
+      "prefix": "crumb.hooks_in",
+      "band": "edge"
     },
     {
-      "prefix": "shop.config",
-      "band": "foundation"
+      "prefix": "crumb.ledger",
+      "band": "domain"
     },
     {
-      "prefix": "shop.util",
-      "band": "foundation"
+      "prefix": "crumb.loaves",
+      "band": "domain"
     },
     {
-      "prefix": "shop.log",
-      "band": "foundation"
+      "prefix": "crumb.log",
+      "band": "platform"
+    },
+    {
+      "prefix": "crumb.maps_http",
+      "band": "adapters"
+    },
+    {
+      "prefix": "crumb.metrics",
+      "band": "platform"
+    },
+    {
+      "prefix": "crumb.opscli",
+      "band": "edge"
+    },
+    {
+      "prefix": "crumb.orders",
+      "band": "domain"
+    },
+    {
+      "prefix": "crumb.ovens",
+      "band": "services"
+    },
+    {
+      "prefix": "crumb.pg",
+      "band": "adapters"
+    },
+    {
+      "prefix": "crumb.pricing",
+      "band": "services"
+    },
+    {
+      "prefix": "crumb.redis_q",
+      "band": "adapters"
+    },
+    {
+      "prefix": "crumb.refunds",
+      "band": "workflows"
+    },
+    {
+      "prefix": "crumb.routing",
+      "band": "services"
+    },
+    {
+      "prefix": "crumb.s3_blob",
+      "band": "adapters"
+    },
+    {
+      "prefix": "crumb.search",
+      "band": "services"
+    },
+    {
+      "prefix": "crumb.sms",
+      "band": "services"
+    },
+    {
+      "prefix": "crumb.smtp",
+      "band": "adapters"
+    },
+    {
+      "prefix": "crumb.standing_orders",
+      "band": "workflows"
+    },
+    {
+      "prefix": "crumb.storefront",
+      "band": "edge"
+    },
+    {
+      "prefix": "crumb.tokens",
+      "band": "platform"
+    },
+    {
+      "prefix": "crumb.util",
+      "band": "platform"
+    },
+    {
+      "prefix": "crumb.van_dispatch",
+      "band": "workflows"
+    },
+    {
+      "prefix": "crumb.vat",
+      "band": "services"
     }
   ]
 }
