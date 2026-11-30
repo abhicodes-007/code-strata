@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__NAME__ · Rings</title>
+<style>
+:root{--ink:#dfe8ff;--mut:#a3adc2;--red:#ff4d5e;--cy:#5fd3ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(900px 520px at 10% -8%,rgba(85,166,255,.16),transparent),radial-gradient(800px 520px at 100% 105%,rgba(182,138,255,.14),transparent),#070B14;color:var(--ink);font:13px/1.4 "Inter",system-ui,-apple-system,sans-serif}
+canvas{touch-action:none;position:fixed;inset:0;width:100%;height:100%;cursor:grab}canvas.drag{cursor:grabbing}
+.hud{position:fixed;left:20px;top:18px;max-width:420px;pointer-events:none}
+.hud>*{pointer-events:auto}
+h1{margin:0;font-size:13px;letter-spacing:.35em;text-transform:uppercase;font-weight:600;color:var(--cy)}
+.big{font-size:56px;font-weight:700;letter-spacing:-.03em;line-height:1.05;margin:6px 0 0;color:var(--red)}
+.sub{color:var(--mut);margin:0 0 14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+button{font:inherit;color:var(--ink);background:rgba(95,211,255,.06);border:1px solid rgba(95,211,255,.25);border-radius:99px;padding:5px 14px;cursor:pointer;backdrop-filter:blur(6px)}
+button[aria-pressed=true]{background:rgba(95,211,255,.25);border-color:var(--cy)}
+.key{color:var(--mut);font-size:12px;line-height:1.7}.key div{cursor:pointer;user-select:none;padding:1px 0}.key div.off{opacity:.35;text-decoration:line-through}.key div:hover{color:var(--ink)}label.sp{color:var(--mut);font-size:12px;display:flex;gap:8px;align-items:center;margin:0 0 10px}.key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+aside{position:fixed;right:20px;top:18px;bottom:18px;width:320px;overflow:auto;padding:16px;border-radius:16px;background:linear-gradient(160deg,rgba(24,36,68,.62),rgba(10,16,34,.5));border:1px solid rgba(150,175,215,.22);box-shadow:0 20px 60px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);backdrop-filter:blur(18px);display:none}
+aside h2{margin:0 0 2px;font-size:16px;word-break:break-word}aside h3{margin:14px 0 4px;font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--mut)}
+aside ul{list-style:none;margin:0;padding:0}aside li{font:11.5px ui-monospace,Menlo,monospace;padding:2px 0;word-break:break-all}
+.bad{color:var(--red)}
+.hint{position:fixed;left:20px;bottom:14px;color:var(--mut);font-size:12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+ <h1>__NAME__ · Rings</h1>
+ <div class="big" id="viol"></div>
+ <p class="sub" id="sub"></p>
+ <div class="row"><button id="mA" aria-pressed="true">All imports</button><button id="mB" aria-pressed="false">Rule breaks only</button><button id="rs">Reset view</button><button id="trace">Trace breaks</button><button id="rulesBtn">Rules</button></div>
+ <div class="row"><button id="spin" aria-pressed="true">Spin</button><button id="vTop" aria-pressed="false">Top</button><button id="vSide" aria-pressed="false">Side</button><button id="v3d" aria-pressed="false">3D</button><button id="replay">Replay intro</button></div>
+ <label class="sp">Spread <input id="sep" type="range" min="0" max="100" value="30"></label>
+ <div class="key" id="key"></div>
+</div>
+<aside id="side"></aside>
+<div class="hint">scroll to zoom &middot; drag to rotate &middot; double-click to reset &middot; click a ring in the key to hide it &middot; hover a dot to trace its imports &middot; click to pin</div>
+__RULES_HTML__
+<script>
+const G = __DATA__;
+const COL = __COL__;
+let traceE = null, traceT = null, traceI = 0, traceN = 0;
+const ORDER = G.order, cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const byId = Object.fromEntries(G.nodes.map(n => [n.id, n]));
+const out = {}, inn = {};
+G.edges.forEach(e => { (out[e.s] = out[e.s] || []).push(e); (inn[e.t] = inn[e.t] || []).push(e); });
+document.getElementById("viol").textContent = G.viol.toLocaleString();
+document.getElementById("sub").textContent = `imports break the ring rule, out of ${G.tot.toLocaleString()} cross-ring imports across ${G.modules.toLocaleString()} modules. Outer rings may import inward; the red arcs go the wrong way. Unresolved imports: ${G.unresolved.toLocaleString()}.`;
+document.getElementById("key").innerHTML = ORDER.map(b => `<div data-b="${b}" title="click to show or hide this ring"><i style="background:${COL[b]}"></i>${b} &middot; ${G.bandN[b].toLocaleString()} modules</div>`).join("");
+// layout: each ring is a disc in a stack (the first layer in layers.json on top, the last at the bottom); a ring grows until its dots fit
+const rad = n => Math.min(24, 3.5 + 1.5 * Math.sqrt(n.files));
+const ringR = {}, ringY = {}; let prev = 40;
+[...ORDER].reverse().forEach(b => {
+  const ns = G.nodes.filter(n => n.band === b).sort((x, y) => x.id.localeCompare(y.id));
+  const need = ns.reduce((a, n) => a + 2 * rad(n) + 10, 0) / (2 * Math.PI);
+  ringR[b] = Math.max(prev + 90, need); prev = ringR[b];
+  let cum = 0; const tot = ns.reduce((a, n) => a + 2 * rad(n) + 10, 0);
+  ns.forEach(n => { const w = 2 * rad(n) + 10, a = (cum + w / 2) / tot * 2 * Math.PI; cum += w;
+    n.x = Math.cos(a) * ringR[b]; n.z = Math.sin(a) * ringR[b]; n.r = rad(n); });
+});
+const off = new Set(); let sepK = .3, goal = null;
+const RMAX = ringR[ORDER[0]] + 40;
+function stack() { ORDER.forEach((b, i) => { ringY[b] = (i - (ORDER.length - 1) / 2) * RMAX * sepK; G.nodes.filter(n => n.band === b).forEach(n => n.y = ringY[b]); }); }
+stack();
+const D = RMAX * 3;
+const HOME = .22; // low, near-side-on tilt: the stack reads as separate rings
+let k = 1, yaw = .5, pitch = HOME, W = 0, H = 0, dpr = 1, breaksOnly = false, hover = null, pin = null, drag = null, spin = true;
+function fit() { dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; k = Math.min(W, H) / 2 / RMAX * .8; }
+fit(); addEventListener("resize", fit);
+function P(x, y, z) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = x * cy + z * sy, z1 = -x * sy + z * cy, y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp, s = D / (D + z2);
+  return {x: W / 2 + x1 * s * k, y: H / 2 + y2 * s * k, s: s * k, d: z2};
+}
+function shown() {
+  if (traceE) return [traceE];
+  const f = pin || hover, base = f ? [...(out[f] || []), ...(inn[f] || [])] : G.edges;
+  return base.filter(e => (!breaksOnly || e.up) && !off.has(byId[e.s].band) && !off.has(byId[e.t].band)).sort((a, b) => a.up - b.up || a.n - b.n);
+}
+let es = shown(); const refresh = () => { es = shown(); side(); };
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches, ease = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
+let introT0 = performance.now();
+const dust = Array.from({length: 90}, (_, i) => { const r = RMAX * (.4 + 1.1 * ((i * 7919) % 100) / 100), a = i * 2.399, h = (((i * 104729) % 100) / 100 - .5) * RMAX * 1.6; return {x: Math.cos(a) * r, y: h, z: Math.sin(a) * r, s: .3 + ((i * 31) % 10) / 12, ph: i}; });
+function frame(now) {
+  const ti = reduced ? 99 : (now - introT0) / 1000, nodeA = ease((ti - 1.6) / .9), edgeA = ease((ti - 2.4) / 1.2);
+  if (spin && !drag) yaw += .0012;
+  if (goal) { pitch += (goal.p - pitch) * .12; if (goal.y !== undefined) yaw += (goal.y - yaw) * .12; if (Math.abs(goal.p - pitch) < .002) goal = null; }
+  const f = pin || hover, mx = Math.max(1, ...es.map(e => e.n));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.lineCap = "round";
+  const hiBands = new Set(); if (f) hiBands.add(byId[f].band); if (traceE) { hiBands.add(byId[traceE.s].band); hiBands.add(byId[traceE.t].band); }
+  if (ti < 1.2) { const c0 = P(0, 0, 0); ctx.globalAlpha = 1 - ease((ti - .6) / .6); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(c0.x, c0.y, 5, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  const tm = reduced ? 0 : now / 1000;
+  dust.forEach(d => { const p = P(d.x + Math.sin(tm * .05 + d.ph) * 14, d.y + Math.cos(tm * .04 + d.ph) * 10, d.z); ctx.globalAlpha = .18 + .12 * Math.sin(tm * .3 + d.ph); ctx.fillStyle = "#cfe0ff"; ctx.beginPath(); ctx.arc(p.x, p.y, d.s * p.s * 1.6, 0, 7); ctx.fill(); });
+  ctx.globalAlpha = 1;
+  ORDER.filter(b => !off.has(b)).forEach(b => {
+    const sc = ease((ti - .1 - (ORDER.length - 1 - ORDER.indexOf(b)) * .18) / .9), hi = hiBands.has(b); ctx.globalAlpha = sc > 0 ? 1 : 0;
+    ctx.beginPath(); for (let i = 0; i <= 120; i++) { const a = i / 120 * 2 * Math.PI, p = P(Math.cos(a) * ringR[b] * sc, ringY[b], Math.sin(a) * ringR[b] * sc); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+    ctx.shadowColor = COL[b]; ctx.shadowBlur = hi ? 20 : 7 + 4 * Math.sin(tm * .5 + ORDER.indexOf(b)); ctx.strokeStyle = hi ? COL[b] : COL[b] + "99"; ctx.lineWidth = hi ? 3.5 : 1.5; ctx.stroke(); ctx.shadowBlur = 0;
+    let best = null; for (let i = 0; i < 48; i++) { const a = i / 48 * 2 * Math.PI, p = P(Math.cos(a) * ringR[b], ringY[b], Math.sin(a) * ringR[b]); if (!best || p.x > best.x) best = p; }
+    ctx.globalAlpha = sc; ctx.fillStyle = COL[b]; ctx.font = "600 12px Inter,sans-serif"; ctx.textAlign = "left"; ctx.fillText(b.toUpperCase(), best.x + 14, best.y + 4); ctx.globalAlpha = 1;
+  });
+  ctx.globalAlpha = edgeA;
+  es.forEach(e => {
+    const a = byId[e.s], b = byId[e.t], pa = P(a.x, a.y, a.z), pb = P(b.x, b.y, b.z), pc = P((a.x + b.x) * .12, (a.y + b.y) / 2, (a.z + b.z) * .12);
+    const dim = f && e.s !== f && e.t !== f ? .08 : 1, col = e.up ? "255,59,76" : "140,170,220";
+    ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.quadraticCurveTo(pc.x, pc.y, pb.x, pb.y);
+    ctx.strokeStyle = `rgba(${col},${traceE ? 1 : (e.up ? .6 : .1) * dim * (f ? 1.6 : 1)})`; ctx.lineWidth = (.6 + 2.2 * Math.sqrt(e.n / mx)) * Math.max(.8, (pa.s + pb.s) / 2 / k) * (traceE ? 2.5 : 1); ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+  const touch = new Set(); if (traceE) { touch.add(traceE.s); touch.add(traceE.t); } if (f) { touch.add(f); [...(out[f] || []), ...(inn[f] || [])].forEach(e => { touch.add(e.s); touch.add(e.t); }); }
+  G.nodes.filter(n => !off.has(n.band)).map(n => ({n, p: P(n.x, n.y, n.z)})).sort((a, b) => b.p.d - a.p.d).forEach(({n, p}) => {
+    n.sx = p.x; n.sy = p.y; n.sr = n.r * p.s; const lit = !(f || traceE) || touch.has(n.id);
+    ctx.globalAlpha = (lit ? 1 : .2) * nodeA; ctx.shadowColor = COL[n.band]; ctx.shadowBlur = lit ? (n.id === f ? 22 : 8) : 0; ctx.beginPath(); ctx.arc(p.x, p.y, n.sr, 0, 7); ctx.fillStyle = COL[n.band]; ctx.fill(); ctx.shadowBlur = 0;
+    if (lit && (n.files >= 120 || ((f || traceE) && touch.has(n.id)))) { ctx.fillStyle = "#fff"; ctx.font = "600 12px ui-monospace,Menlo,monospace"; ctx.textAlign = "center"; ctx.fillText(n.c, p.x, p.y - n.sr - 6); }
+  });
+  ctx.globalAlpha = 1; requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+const near = ev => { let best = null, bd = 1e9; G.nodes.filter(n => !off.has(n.band)).forEach(n => { const d = Math.hypot(n.sx - ev.clientX, n.sy - ev.clientY) - n.sr; if (d < bd) { bd = d; best = n; } }); return bd < 6 ? best.id : null; };
+cv.addEventListener("pointermove", ev => {
+  if (drag) { if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return; yaw += (ev.clientX - drag.x) * .006; pitch = Math.max(.1, Math.min(1.5, pitch + (ev.clientY - drag.y) * .006)); drag = {x: ev.clientX, y: ev.clientY, sx: drag.sx, sy: drag.sy, moved: true}; return; }
+  const h = near(ev); if (h !== hover) { hover = h; refresh(); }
+});
+cv.addEventListener("pointerdown", ev => { drag = {x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY}; spinBtn(false); goal = null; cv.classList.add("drag"); });
+addEventListener("pointerup", ev => { if (drag && !drag.moved) { const h = near(ev); pin = h && h !== pin ? h : null; refresh(); } drag = null; cv.classList.remove("drag"); });
+cv.addEventListener("wheel", ev => { ev.preventDefault(); k = Math.min(8, Math.max(.2, k * Math.exp(-ev.deltaY * .0015))); }, {passive: false});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function side() {
+  const el = document.getElementById("side"), f = pin || hover;
+  if (traceE) { const a = byId[traceE.s], b = byId[traceE.t]; el.style.display = "block";
+    el.innerHTML = `<h3>rule break ${traceI} of ${traceN}</h3><h2>${esc(a.c)}</h2><div style="color:${COL[a.band]}">${a.band}</div><p class="bad" style="margin:10px 0">imports upward into</p><h2>${esc(b.c)}</h2><div style="color:${COL[b.band]}">${b.band}</div><p><b>${traceE.n}</b> imports</p><ul>${traceE.ex.map(x => `<li>${esc(x)}</li>`).join("")}</ul><h3 style="color:var(--cy)">click the number or press Esc to stop</h3>`; return; }
+  el.style.display = f ? "block" : "none"; if (!f) return;
+  const n = byId[f], ls = (a, key) => `<ul>${[...(a || [])].sort((x, y) => y.up - x.up || y.n - x.n).slice(0, 25).map(e => `<li class="${e.up ? "bad" : ""}">${esc(e[key])} <b>${e.n}</b></li>`).join("") || "<li>none</li>"}</ul>`;
+  el.innerHTML = `<h2>${esc(n.c)}</h2><div style="color:${COL[n.band]}">${n.band} ring &middot; ${n.files} modules &middot; ${n.repo}</div><h3>imports</h3>${ls(out[f], "t")}<h3>imported by</h3>${ls(inn[f], "s")}${pin ? '<h3 style="color:var(--cy)">pinned <button data-unpin style="margin-left:8px;padding:1px 10px">release</button></h3>' : '<h3 style="color:var(--cy)">click to pin</h3>'}`;
+}
+const mode = b => { breaksOnly = b; document.getElementById("mB").setAttribute("aria-pressed", b); document.getElementById("mA").setAttribute("aria-pressed", !b); refresh(); };
+document.getElementById("mB").onclick = () => mode(true); document.getElementById("mA").onclick = () => mode(false);
+const $ = id => document.getElementById(id);
+$("side").addEventListener("click", ev => { if (ev.target.closest("[data-unpin]")) { pin = null; refresh(); } });
+function stopTrace() { clearInterval(traceT); traceT = null; traceE = null; $("trace").setAttribute("aria-pressed", false); refresh(); }
+function startTrace() {
+  const L = G.edges.filter(e => e.up && !off.has(byId[e.s].band) && !off.has(byId[e.t].band)).sort((a, b) => b.n - a.n).slice(0, 60);
+  if (!L.length) return; let i = 0; pin = null; $("trace").setAttribute("aria-pressed", true);
+  const step = () => { traceE = L[i % L.length]; traceI = (i++ % L.length) + 1; traceN = L.length; es = shown(); side(); };
+  step(); traceT = setInterval(step, 1100);
+}
+const toggleTrace = () => traceT ? stopTrace() : startTrace();
+$("trace").onclick = toggleTrace; $("viol").onclick = toggleTrace; $("viol").style.cursor = "pointer"; $("viol").title = "click to trace each rule break";
+addEventListener("keydown", ev => { if (ev.key === "Escape") { if (traceT) stopTrace(); else if (pin) { pin = null; refresh(); } } });
+function spinBtn(v) { spin = v; $("spin").setAttribute("aria-pressed", v); }
+$("rs").onclick = () => { fit(); yaw = .5; goal = {p: HOME, y: .5}; };
+$("spin").onclick = () => spinBtn(!spin);
+$("vTop").onclick = () => { spinBtn(false); goal = {p: 1.5}; };
+$("vSide").onclick = () => { spinBtn(false); goal = {p: .12}; };
+$("v3d").onclick = () => { goal = {p: HOME}; };
+$("replay").onclick = () => { introT0 = performance.now(); };
+$("sep").oninput = e => { sepK = e.target.value / 100; stack(); };
+cv.addEventListener("dblclick", () => { fit(); goal = {p: HOME, y: .5}; });
+document.querySelectorAll("#key div").forEach(d => d.onclick = () => { const b = d.dataset.b; off.has(b) ? off.delete(b) : off.add(b); d.classList.toggle("off", off.has(b)); if (pin && off.has(byId[pin].band)) pin = null; refresh(); });
+__RULES_JS__
+</script>
+</body>
+</html>

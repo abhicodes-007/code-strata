@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-strata"
+version = "0.1.0"
+description = "See your architecture's layers, and where imports break them. One HTML file, no dependencies."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = []
+keywords = ["architecture", "layers", "imports", "dependency-graph", "visualization"]
+
+[project.scripts]
+code-strata = "code_strata.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/rivusglobal/code-strata"
+
+[tool.setuptools]
+packages = ["code_strata", "code_strata.scanners"]
+
+[tool.setuptools.package-data]
+code_strata = ["templates/*.html"]

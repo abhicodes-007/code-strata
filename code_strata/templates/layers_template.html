@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__NAME__ · Layers</title>
+<style>
+:root{--ink:#dfe8ff;--mut:#a3adc2;--red:#ff4d5e;--cy:#5fd3ff;--line:rgba(150,175,215,.22)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(900px 520px at 10% -8%,rgba(85,166,255,.16),transparent),radial-gradient(800px 520px at 100% 105%,rgba(182,138,255,.14),transparent),#070B14;color:var(--ink);font:13px/1.4 "Inter",system-ui,-apple-system,sans-serif}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);gap:12px 14px;height:100%;padding:14px 16px}
+.top{grid-column:1/3;display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-start}
+h1{margin:0;font-size:12px;letter-spacing:.35em;text-transform:uppercase;font-weight:600;color:var(--cy)}
+.big{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1;margin:4px 0 0;color:var(--red);cursor:pointer}
+.sub{color:var(--mut);margin:4px 0 0;max-width:330px;font-size:12px}
+.stats{display:flex;flex-wrap:wrap;max-width:560px;gap:6px 22px;align-self:center}
+.stat{border-left:2px solid rgba(150,175,215,.3);padding:0 0 0 9px}.stat b{display:block;font-size:19px;font-weight:700;letter-spacing:-.02em}.stat span{color:var(--mut);font-size:11px}
+.ctl{display:flex;flex-direction:column;gap:8px;flex:1;min-width:300px;align-self:center}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;color:var(--ink);background:rgba(95,211,255,.06);border:1px solid rgba(95,211,255,.25);border-radius:99px;padding:5px 14px;cursor:pointer;backdrop-filter:blur(6px)}
+button[aria-pressed=true]{background:rgba(95,211,255,.25);border-color:var(--cy)}
+input[type=search]{font:inherit;color:var(--ink);background:rgba(95,211,255,.06);border:1px solid rgba(95,211,255,.25);border-radius:99px;padding:5px 14px;min-width:220px}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mut);font-size:12px}.key div{cursor:pointer;user-select:none}.key div.off{opacity:.35;text-decoration:line-through}.key div:hover{color:var(--ink)}
+.key i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.stage{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:rgba(7,11,20,.55)}
+canvas{touch-action:none;position:absolute;inset:0;width:100%;height:100%;cursor:grab}canvas.drag{cursor:grabbing}
+.hint{position:absolute;left:12px;bottom:8px;color:var(--mut);font-size:11.5px;pointer-events:none}
+aside{overflow:auto;padding:16px;border-radius:14px;background:linear-gradient(160deg,rgba(24,36,68,.62),rgba(10,16,34,.5));border:1px solid var(--line);box-shadow:0 20px 60px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);backdrop-filter:blur(18px)}
+aside h2{margin:0 0 2px;font-size:16px;word-break:break-word}aside h3{margin:14px 0 4px;font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--mut)}
+aside ul{list-style:none;margin:0;padding:0}aside li{font:11.5px ui-monospace,Menlo,monospace;padding:2px 0;word-break:break-all}
+aside li.pair{cursor:pointer;font:12px Inter,sans-serif;padding:4px 6px;border-radius:6px;display:flex;justify-content:space-between}aside li.pair:hover,aside li.pair.on{background:rgba(255,77,94,.14)}
+.mods{font:11px ui-monospace,Menlo,monospace;word-break:break-all;max-height:200px;overflow:auto;border:1px solid rgba(150,175,215,.2);border-radius:8px;padding:6px}
+.ex{display:block;color:var(--mut);font:10.5px ui-monospace,Menlo,monospace;word-break:break-all}
+.bad{color:var(--red)}
+@media (max-width:900px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 60vh auto}.top{grid-column:1}.stats{grid-template-columns:repeat(3,auto)}}
+</style>
+</head>
+<body>
+<div class="app">
+ <header class="top">
+  <div><h1>__NAME__ · Layers</h1><div class="big" id="viol" title="click to trace each rule break"></div><p class="sub" id="sub"></p></div>
+  <div class="stats" id="stats"></div>
+  <div class="ctl">
+   <div class="row"><button id="mA" aria-pressed="true">All imports</button><button id="mB" aria-pressed="false">Rule breaks only</button><button id="rs">Fit all</button><button id="trace">Trace breaks</button><button id="rulesBtn">Rules</button><input id="q" type="search" placeholder="search component or module" aria-label="search"></div>
+   <div class="key" id="key"></div>
+  </div>
+ </header>
+ <main class="stage"><canvas id="c"></canvas><div class="hint">scroll to move &middot; pinch or &#8984;/ctrl + scroll to zoom &middot; drag to pan &middot; hover a box to trace its imports &middot; click to pin</div></main>
+ <aside id="side"></aside>
+</div>
+__RULES_HTML__
+<script>
+const G = __DATA__;
+const COL = __COL__;
+let pairSel = null, query = "", traceE = null, traceT = null, traceI = 0, traceN = 0;
+const ORDER = G.order, cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const byId = Object.fromEntries(G.nodes.map(n => [n.id, n]));
+const out = {}, inn = {};
+G.edges.forEach(e => { (out[e.s] = out[e.s] || []).push(e); (inn[e.t] = inn[e.t] || []).push(e); });
+document.getElementById("viol").textContent = G.viol.toLocaleString();
+document.getElementById("sub").textContent = `imports break the layer rule, out of ${G.tot.toLocaleString()} cross-layer imports across ${G.modules.toLocaleString()} modules. Imports should run downward; red arcs run upward, against the rule.`;
+const pct = G.tot ? (100 * G.viol / G.tot).toFixed(1) : "0";
+document.getElementById("stats").innerHTML = [["modules", G.modules], ["components", G.comps], ["cross-layer imports", G.tot], ["break share", pct + "%"], ["split across layers", G.splits], ["unresolved imports", G.unresolved]]
+  .map(([k, v]) => `<div class="stat"><b>${typeof v === "number" ? v.toLocaleString() : v}</b><span>${k}</span></div>`).join("");
+document.getElementById("key").innerHTML = ORDER.map(b => `<div data-b="${b}" title="click to show or hide this layer"><i style="background:${COL[b]}"></i>${b} &middot; ${G.bandN[b].toLocaleString()} modules</div>`).join("");
+// layout: one row per layer (wrapped when long); order inside a row by neighbour average to cut crossings
+const NH = 28, GAP = 12, MAXW = 1100, ROWGAP = 30, LAYGAP = 90;
+ctx.font = "600 12px ui-monospace,Menlo,monospace";
+G.nodes.forEach(n => { n.label = n.c + "  " + n.files; n.w = ctx.measureText(n.label).width + 22; });
+const rows = Object.fromEntries(ORDER.map(b => [b, G.nodes.filter(n => n.band === b).sort((a, b) => b.files - a.files)]));
+function place() {
+  let y = 0;
+  ORDER.forEach(b => {
+    let lines = [[]], w = 0;
+    rows[b].forEach(n => { if (w + n.w > MAXW && lines[lines.length - 1].length) { lines.push([]); w = 0; } lines[lines.length - 1].push(n); w += n.w + GAP; });
+    lines.forEach((ln, li) => { let tw = ln.reduce((a, n) => a + n.w + GAP, -GAP), x = -tw / 2;
+      ln.forEach(n => { n.x = x + n.w / 2; n.y = y + li * (NH + ROWGAP) + NH / 2; x += n.w + GAP; }); });
+    rows[b].top = y; y += (lines.length - 1) * (NH + ROWGAP) + NH + LAYGAP; rows[b].bottom = y - LAYGAP;
+  });
+}
+place();
+for (let it = 0; it < 8; it++) {
+  (it % 2 ? [...ORDER].reverse() : ORDER).forEach(b => {
+    const bc = n => { const es = [...(out[n.id] || []), ...(inn[n.id] || [])].filter(e => byId[e.s].band !== byId[e.t].band); const wsum = es.reduce((a, e) => a + e.n, 0);
+      return wsum ? es.reduce((a, e) => a + e.n * (e.s === n.id ? byId[e.t].x : byId[e.s].x), 0) / wsum : n.x; };
+    const keys = new Map(rows[b].map(n => [n, bc(n)]));
+    rows[b].sort((a, c) => keys.get(a) - keys.get(c)); place();
+  });
+}
+const off = new Set();
+let k = 1, tx = 0, ty = 0, W = 0, H = 0, dpr = 1, breaksOnly = false, hover = null, pin = null, drag = null;
+const bounds = () => { const xs = G.nodes.map(n => n.x - n.w / 2), xe = G.nodes.map(n => n.x + n.w / 2); return {x0: Math.min(...xs), x1: Math.max(...xe), y1: Math.max(...G.nodes.map(n => n.y)) + NH}; };
+function fit(all) { dpr = devicePixelRatio || 1; const r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr;
+  const b = bounds(), ww = b.x1 - b.x0 + 170; k = all === true ? Math.min(W * .98 / ww, (H - 20) / (b.y1 + 80)) : W * .98 / ww;
+  tx = W / 2 - (b.x0 + b.x1) / 2 * k; ty = 40 * k + 14; }
+fit(); addEventListener("resize", () => fit());
+function shown() {
+  if (traceE) return [traceE];
+  if (pairSel) return G.edges.filter(e => e.up && byId[e.s].band === pairSel[0] && byId[e.t].band === pairSel[1]).sort((a, b) => a.n - b.n);
+  const f = pin || hover, base = f ? [...(out[f] || []), ...(inn[f] || [])] : G.edges;
+  return base.filter(e => (!breaksOnly || e.up) && !off.has(byId[e.s].band) && !off.has(byId[e.t].band)).sort((a, b) => a.up - b.up || a.n - b.n);
+}
+let es = shown(); const refresh = () => { es = shown(); side(); };
+side();
+function frame() {
+  const f = pin || hover, mx = Math.max(1, ...es.map(e => e.n));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.setTransform(k * dpr, 0, 0, k * dpr, tx * dpr, ty * dpr); ctx.lineCap = "round";
+  const b0 = bounds(), pad = 80, hiBands = new Set(); if (f) hiBands.add(byId[f].band); if (traceE) { hiBands.add(byId[traceE.s].band); hiBands.add(byId[traceE.t].band); }
+  ORDER.filter(b => !off.has(b)).forEach(b => { const r = rows[b]; if (!r.length) return;
+    ctx.fillStyle = COL[b] + (hiBands.has(b) ? "30" : "10"); ctx.fillRect(b0.x0 - pad, r.top - 24, b0.x1 - b0.x0 + 2 * pad, r.bottom - r.top + 48);
+    ctx.fillStyle = COL[b]; ctx.font = "700 15px Inter,sans-serif"; ctx.textAlign = "left"; ctx.fillText(b.toUpperCase() + "  \u00b7  " + G.bandN[b].toLocaleString() + " modules", b0.x0 - pad + 14, r.top - 6); });
+  es.forEach(e => {
+    const a = byId[e.s], b = byId[e.t], down = b.y > a.y, ay = a.y + (down ? NH / 2 : -NH / 2), by = b.y + (down ? -NH / 2 : NH / 2), d = Math.max(50, Math.abs(by - ay) * .45) * (down ? 1 : -1);
+    const dim = f && e.s !== f && e.t !== f ? .07 : 1, col = e.up ? "255,59,76" : "150,175,215";
+    ctx.beginPath(); ctx.moveTo(a.x, ay); ctx.bezierCurveTo(a.x, ay + d, b.x, by - d, b.x, by);
+    ctx.strokeStyle = `rgba(${col},${traceE ? 1 : (e.up ? .65 : .12) * dim * (f ? 1.6 : 1)})`; ctx.lineWidth = (.8 + 2.6 * Math.sqrt(e.n / mx)) / Math.max(1, k * .9) * (traceE ? 2.5 : 1); ctx.stroke();
+  });
+  const touch = new Set(); if (pairSel) es.forEach(e => { touch.add(e.s); touch.add(e.t); }); if (traceE) { touch.add(traceE.s); touch.add(traceE.t); } if (f) { touch.add(f); [...(out[f] || []), ...(inn[f] || [])].forEach(e => { touch.add(e.s); touch.add(e.t); }); }
+  G.nodes.filter(n => !off.has(n.band)).forEach(n => { const lit = !(f || traceE || pairSel) || touch.has(n.id), c = COL[n.band];
+    ctx.globalAlpha = lit ? 1 : .2; ctx.beginPath(); ctx.roundRect(n.x - n.w / 2, n.y - NH / 2, n.w, NH, 7);
+    ctx.fillStyle = c + "33"; ctx.fill(); const hit = query && (n.id.toLowerCase().includes(query) || n.mods.some(m => m.toLowerCase().includes(query))); if (hit) { ctx.fillStyle = "#F4CE70" + "55"; ctx.fill(); } ctx.strokeStyle = c; ctx.lineWidth = (n.id === f ? 3 : 1.5) / Math.max(1, k * .8);
+    ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "600 12px ui-monospace,Menlo,monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(n.c, n.x - (String(n.files).length * 3.5 + 3), n.y + 1);
+    ctx.fillStyle = c; ctx.textAlign = "right"; ctx.fillText(n.files, n.x + n.w / 2 - 8, n.y + 1); ctx.textBaseline = "alphabetic"; });
+  ctx.globalAlpha = 1; requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+const lp = ev => { const r = cv.getBoundingClientRect(); return {x: ev.clientX - r.left, y: ev.clientY - r.top}; };
+const world = ev => { const p = lp(ev); return {x: (p.x - tx) / k, y: (p.y - ty) / k}; };
+const near = ev => { const p = world(ev); const n = G.nodes.find(n => !off.has(n.band) && Math.abs(n.x - p.x) <= n.w / 2 + 3 && Math.abs(n.y - p.y) <= NH / 2 + 3); return n ? n.id : null; };
+cv.addEventListener("pointermove", ev => {
+  if (drag) { if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 5) return; tx += ev.clientX - drag.x; ty += ev.clientY - drag.y; drag = {x: ev.clientX, y: ev.clientY, sx: drag.sx, sy: drag.sy, moved: true}; return; }
+  const h = near(ev); if (h !== hover) { hover = h; refresh(); }
+});
+cv.addEventListener("pointerdown", ev => { drag = {x: ev.clientX, y: ev.clientY, sx: ev.clientX, sy: ev.clientY}; cv.classList.add("drag"); });
+addEventListener("pointerup", ev => { if (drag && !drag.moved) { const h = near(ev); pin = h && h !== pin ? h : null; refresh(); } drag = null; cv.classList.remove("drag"); });
+cv.addEventListener("wheel", ev => { ev.preventDefault();
+  if (ev.ctrlKey || ev.metaKey) { const z = Math.exp(-ev.deltaY * .01), p = world(ev), q = lp(ev); k = Math.min(6, Math.max(.2, k * z)); tx = q.x - p.x * k; ty = q.y - p.y * k; }
+  else { tx -= ev.deltaX; ty -= ev.deltaY; } }, {passive: false});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function side() {
+  const el = document.getElementById("side"), f = pin || hover;
+  const ls = (a, key, cls) => `<ul>${[...(a || [])].sort((x, y) => y.up - x.up || y.n - x.n).slice(0, 30).map(e => `<li class="${e.up ? "bad" : cls}">${esc(e[key])} <b>${e.n}</b>${e.up ? " (breaks rule)" : ""}${(e.ex || []).slice(0, 2).map(x => `<span class="ex">${esc(x)}</span>`).join("")}</li>`).join("") || "<li>none</li>"}</ul>`;
+  if (traceE) { const a = byId[traceE.s], b = byId[traceE.t];
+    el.innerHTML = `<h3>rule break ${traceI} of ${traceN}</h3><h2>${esc(a.c)}</h2><div style="color:${COL[a.band]}">${a.band}</div><p class="bad" style="margin:10px 0">imports upward into</p><h2>${esc(b.c)}</h2><div style="color:${COL[b.band]}">${b.band}</div><p><b>${traceE.n}</b> imports</p>${traceE.ex.map(x => `<span class="ex">${esc(x)}</span>`).join("")}<h3 style="color:var(--cy)">click the number or press Esc to stop</h3>`; return; }
+  if (!f) {
+    el.innerHTML = `<h2>Where rules break</h2><p style="color:var(--mut);margin:2px 0 8px">${G.viol.toLocaleString()} imports, by layer pair. Click a pair to isolate it, or hover a box.</p><ul>${G.W.map(w => `<li class="pair${pairSel && pairSel[0] === w[0] && pairSel[1] === w[1] ? " on" : ""}" data-p="${w[0]}>${w[1]}"><span class="bad">${w[0]} &rarr; ${w[1]}</span><b>${w[2]}</b></li>`).join("")}</ul>`; return; }
+  const n = byId[f];
+  el.innerHTML = `<h2>${esc(n.c)}</h2><div style="color:${COL[n.band]}">${n.band} layer &middot; ${n.files} modules &middot; ${n.repo}${n.split.length ? `<br>rest of this package lives in: ${n.split.join(", ")}` : ""}</div><h3>modules</h3><div class="mods">${n.mods.map(esc).join("<br>")}</div><h3>imports</h3>${ls(out[f], "t", "")}<h3>imported by</h3>${ls(inn[f], "s", "")}${pin ? '<h3 style="color:var(--cy)">pinned <button data-unpin style="margin-left:8px;padding:1px 10px">release</button></h3>' : '<h3 style="color:var(--cy)">click to pin</h3>'}`;
+}
+const $ = id => document.getElementById(id);
+function stopTrace() { clearInterval(traceT); traceT = null; traceE = null; $("trace").setAttribute("aria-pressed", false); refresh(); }
+function startTrace() {
+  pairSel = null;
+  const L = G.edges.filter(e => e.up && !off.has(byId[e.s].band) && !off.has(byId[e.t].band)).sort((a, b) => b.n - a.n).slice(0, 60);
+  if (!L.length) return; let i = 0; pin = null; $("trace").setAttribute("aria-pressed", true);
+  const step = () => { traceE = L[i % L.length]; traceI = (i++ % L.length) + 1; traceN = L.length; es = shown(); side(); };
+  step(); traceT = setInterval(step, 1100);
+}
+const toggleTrace = () => traceT ? stopTrace() : startTrace();
+$("trace").onclick = toggleTrace; $("viol").onclick = toggleTrace; $("viol").style.cursor = "pointer"; $("viol").title = "click to trace each rule break";
+addEventListener("keydown", ev => { if (ev.key === "Escape") { if (traceT) stopTrace(); else if (pin) { pin = null; refresh(); } } });
+const mode = b => { breaksOnly = b; $("mB").setAttribute("aria-pressed", b); $("mA").setAttribute("aria-pressed", !b); refresh(); };
+$("mB").onclick = () => mode(true); $("mA").onclick = () => mode(false); $("rs").onclick = () => fit(true);
+document.getElementById("side").addEventListener("click", ev => { if (ev.target.closest("[data-unpin]")) { pin = null; refresh(); return; } const r = ev.target.closest("li.pair"); if (!r) return; const p = r.dataset.p.split(">"); pairSel = pairSel && pairSel[0] === p[0] && pairSel[1] === p[1] ? null : p; refresh(); });
+$("q").oninput = e => { query = e.target.value.trim().toLowerCase(); };
+document.querySelectorAll("#key div").forEach(d => d.onclick = () => { const b = d.dataset.b; off.has(b) ? off.delete(b) : off.add(b); d.classList.toggle("off", off.has(b)); if (pin && off.has(byId[pin].band)) pin = null; refresh(); });
+__RULES_JS__
+</script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+{
+  "name": "Shop (sample)",
+  "language": "python",
+  "roots": [
+    "."
+  ],
+  "fold_below": 2,
+  "component_depth": 2,
+  "bands": [
+    {
+      "name": "interface",
+      "color": "#FFAD66"
+    },
+    {
+      "name": "services",
+      "color": "#B68AFF"
+    },
+    {
+      "name": "domain",
+      "color": "#55A6FF"
+    },
+    {
+      "name": "infrastructure",
+      "color": "#55D9B0"
+    },
+    {
+      "name": "foundation",
+      "color": "#B7C7DF"
+    }
+  ],
+  "allow": {
+    "interface": [
+      "services",
+      "domain",
+      "foundation"
+    ],
+    "services": [
+      "domain",
+      "infrastructure",
+      "foundation"
+    ],
+    "domain": [
+      "foundation"
+    ],
+    "infrastructure": [
+      "domain",
+      "foundation"
+    ],
+    "foundation": []
+  },
+  "place": [
+    {
+      "prefix": "shop.cli",
+      "band": "interface"
+    },
+    {
+      "prefix": "shop.api",
+      "band": "interface"
+    },
+    {
+      "prefix": "shop.orders",
+      "band": "services"
+    },
+    {
+      "prefix": "shop.billing",
+      "band": "services"
+    },
+    {
+      "prefix": "shop.inventory",
+      "band": "services"
+    },
+    {
+      "prefix": "shop.accounts",
+      "band": "services"
+    },
+    {
+      "prefix": "shop.models",
+      "band": "domain"
+    },
+    {
+      "prefix": "shop.db",
+      "band": "infrastructure"
+    },
+    {
+      "prefix": "shop.cache",
+      "band": "infrastructure"
+    },
+    {
+      "prefix": "shop.mail",
+      "band": "infrastructure"
+    },
+    {
+      "prefix": "shop.config",
+      "band": "foundation"
+    },
+    {
+      "prefix": "shop.util",
+      "band": "foundation"
+    },
+    {
+      "prefix": "shop.log",
+      "band": "foundation"
+    }
+  ]
+}

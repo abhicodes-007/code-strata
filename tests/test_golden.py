@@ -1,0 +1,141 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from code_strata import core, scanners
+from code_strata.cli import main
+from code_strata.config import ConfigError, load
+from code_strata.init import draft
+from code_strata.scanners import golang, javascript
+
+SAMPLE = Path(__file__).resolve().parent.parent / "examples" / "sample"
+
+
+def sample_scan():
+    cfg = load(SAMPLE / "layers.json", "sample")
+    res = scanners.get("python")(SAMPLE, cfg.exclude, cfg.roots, cfg.aliases)
+    scan = {
+        "modules": res.modules,
+        "external": res.external,
+        "unresolved": res.unresolved,
+        "unresolved_examples": res.unresolved_examples,
+    }
+    return cfg, res, scan
+
+
+class GoldenSample(unittest.TestCase):
+    def test_scan_counts(self):
+        _, res, _ = sample_scan()
+        self.assertEqual(len(res.modules), 41)
+        self.assertEqual(sum(len(m["imports"]) for m in res.modules.values()), 53)
+        self.assertEqual(res.external, 13)
+        self.assertEqual(res.unresolved, 1)
+        self.assertEqual(res.unresolved_examples, ["shop.api.routes -> shop.legacy.adapter"])
+
+    def test_type_checking_skipped_and_relative_resolved(self):
+        _, res, _ = sample_scan()
+        self.assertNotIn("shop.api.schemas", res.modules["shop.orders.service"]["imports"])
+        self.assertIn("shop.inventory.stock", res.modules["shop.inventory.reservations"]["imports"])
+
+    def test_breaks_by_band_pair(self):
+        cfg, _, scan = sample_scan()
+        data = core.build_data(scan, cfg)
+        self.assertEqual(data["viol"], 9)
+        self.assertEqual(data["tot"], 41)
+        pairs = {(s, t): n for s, t, n in data["W"]}
+        self.assertEqual(
+            pairs,
+            {
+                ("interface", "infrastructure"): 3,
+                ("infrastructure", "services"): 2,
+                ("services", "interface"): 1,
+                ("domain", "services"): 1,
+                ("infrastructure", "interface"): 1,
+                ("foundation", "domain"): 1,
+            },
+        )
+
+    def test_allowing_a_pair_removes_its_breaks(self):
+        cfg, _, scan = sample_scan()
+        allow = {**cfg.allow, "interface": [*cfg.allow["interface"], "infrastructure"]}
+        data = core.build_data(scan, type(cfg)(**{**cfg.__dict__, "allow": allow}))
+        self.assertEqual(data["viol"], 6)
+
+    def test_page_is_self_contained_and_neutral(self):
+        cfg, _, scan = sample_scan()
+        html = core.render(core.build_data(scan, cfg), cfg)
+        self.assertNotIn("http://", html.replace("http://www.w3.org", ""))
+        self.assertNotIn("<script src", html)
+        self.assertIn("Shop (sample)", html)
+
+    def test_unplaced_module_fails_loudly(self):
+        cfg, _, scan = sample_scan()
+        scan["modules"]["zzz.new"] = {"repo": "x", "imports": []}
+        with self.assertRaises(SystemExit) as cm:
+            core.build_data(scan, cfg)
+        self.assertIn("zzz.new", str(cm.exception))
+
+
+class Init(unittest.TestCase):
+    def test_draft_orders_entry_first_and_places_everything(self):
+        _, _, scan = sample_scan()
+        d = draft("shop", scan, "python", ["."])
+        names = [b["name"] for b in d["bands"]]
+        self.assertEqual(names[0], "cli")  # imports others, imported by nobody
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "layers.json"
+            p.write_text(json.dumps(d))
+            cfg = load(p, "shop")
+        self.assertTrue(all(cfg.band_of(m) for m in scan["modules"]))
+
+    def test_cli_init_refuses_to_overwrite(self):
+        with self.assertRaises(SystemExit):
+            main(["init", str(SAMPLE)])
+
+
+class Config(unittest.TestCase):
+    def test_unknown_band_in_allow(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "layers.json"
+            p.write_text(json.dumps({"bands": [{"name": "a", "color": "#000000"}], "allow": {"a": ["b"]}, "place": []}))
+            with self.assertRaises(ConfigError):
+                load(p, "x")
+
+    def test_placement_first_match_wins_on_dot_boundary(self):
+        cfg = load(SAMPLE / "layers.json", "s")
+        self.assertEqual(cfg.band_of("shop.db.session"), "infrastructure")
+        self.assertIsNone(cfg.band_of("shop.dbx.session"))
+
+
+class JavaScript(unittest.TestCase):
+    def test_relative_alias_external_and_unresolved(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = Path(t)
+            (r / "src/ui").mkdir(parents=True)
+            (r / "src/lib").mkdir()
+            (r / "src/ui/app.ts").write_text(
+                "import React from 'react';\nimport { f } from '../lib';\nimport g from '@/lib/g';\n"
+                "// import nope from './commented';\nconst m = require('./missing');\n"
+            )
+            (r / "src/lib/index.ts").write_text("export const f = 1;\n")
+            (r / "src/lib/g.js").write_text("export default 2;\n")
+            res = javascript.scan(r, [], ["."], {"@/": "src/"})
+        self.assertEqual(res.modules["src.ui.app"]["imports"], ["src.lib", "src.lib.g"])
+        self.assertEqual((res.external, res.unresolved), (1, 1))
+
+
+class Go(unittest.TestCase):
+    LISTING = (
+        '{"ImportPath":"ex.com/m/cmd","Module":{"Path":"ex.com/m"},"Imports":["fmt","ex.com/m/store","github.com/x/y"]}\n'
+        '{"ImportPath":"ex.com/m/store","Module":{"Path":"ex.com/m"},"Imports":["os"]}\n'
+    )
+
+    def test_parse_go_list(self):
+        res = golang.parse(self.LISTING, "m", [])
+        self.assertEqual(res.modules["cmd"]["imports"], ["store"])
+        self.assertEqual((res.external, res.unresolved), (3, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

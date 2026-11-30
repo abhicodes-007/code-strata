@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__NAME__ · code-strata</title>
+<style>
+html,body{margin:0;height:100%;background:#070B14;font-family:"Inter","Geist",system-ui,-apple-system,"Segoe UI",sans-serif}
+body{display:flex;flex-direction:column}
+nav{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid rgba(150,175,215,.22);flex:none}
+nav button{font:inherit;font-size:13px;font-weight:600;color:#8C98B3;background:none;border:0;border-bottom:2px solid transparent;padding:8px 16px;cursor:pointer}
+nav button:hover{color:#E6ECFA}nav button[aria-pressed=true]{color:#E6ECFA;border-bottom-color:#55A6FF}
+iframe{flex:1;border:0;width:100%;min-height:0;display:none;background:#070B14}iframe.on{display:block}
+</style>
+</head>
+<body>
+<nav><button data-t="rings" aria-pressed="true">Rings</button><button data-t="layers" aria-pressed="false">Layers</button></nav>
+<iframe id="rings" class="on" title="Rings" srcdoc="__RINGS__"></iframe>
+<iframe id="layers" title="Layers" srcdoc="__LAYERS__"></iframe>
+<script>
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("iframe").forEach(f => f.classList.toggle("on", f.id === b.dataset.t));
+  if (location.hash !== "#" + b.dataset.t) location.hash = b.dataset.t;
+});
+const h = location.hash.slice(1); if (h === "layers") document.querySelector(`[data-t=${h}]`).click();
+window.addEventListener("message", ev => { if (!ev.data || !ev.data.rules) return;
+  document.querySelectorAll("iframe").forEach(f => { if (f.contentWindow !== ev.source) f.contentWindow.postMessage({rules: ev.data.rules}, "*"); }); });
+</script>
+</body>
+</html>
