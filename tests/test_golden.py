@@ -69,6 +69,15 @@ class GoldenSample(unittest.TestCase):
         self.assertNotIn("<script src", html)
         self.assertIn("Shop (sample)", html)
 
+    def test_hostile_names_cannot_inject(self):
+        cfg, _, scan = sample_scan()
+        scan["modules"]["shop.util.__DATA__</script><b>x"] = {"repo": "r", "imports": []}
+        cfg = type(cfg)(**{**cfg.__dict__, "name": "__DATA__ </script><i>"})
+        html = core.render(core.build_data(scan, cfg), cfg)
+        self.assertNotIn("</script><b>", html)
+        self.assertNotIn("<i>", html)
+        self.assertIn("shop.util.__DATA__\\u003c/script", html)
+
     def test_unplaced_module_fails_loudly(self):
         cfg, _, scan = sample_scan()
         scan["modules"]["zzz.new"] = {"repo": "x", "imports": []}

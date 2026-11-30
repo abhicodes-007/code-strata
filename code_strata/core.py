@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import html as html_lib
 import json
+import re
 from pathlib import Path
 
 from .config import Config
@@ -99,22 +100,32 @@ def build_data(scan: dict, cfg: Config) -> dict:
     }
 
 
+def _fill(text: str, values: dict[str, str]) -> str:
+    """One pass, so a substituted value (a module or project name) is never scanned for placeholders."""
+    return re.sub(r"__[A-Z_]+__", lambda m: values.get(m.group(0), m.group(0)), text)
+
+
+def _json_for_script(data: object) -> str:
+    return json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
 def render(data: dict, cfg: Config) -> str:
     """One self-contained page: Rings tab (default) + Layers tab, sharing the rules panel."""
     rules_html, rules_js = (TEMPLATES / "rules_snippet.html").read_text().split("<!--JS-->")
-    payload = json.dumps(data).replace("</", "<\\/")
-    name = html_lib.escape(cfg.name)
+    values = {
+        "__RULES_HTML__": rules_html,
+        "__RULES_JS__": rules_js,
+        "__COL__": _json_for_script(cfg.colors),
+        "__NAME__": html_lib.escape(cfg.name),
+        "__DATA__": _json_for_script(data),
+    }
 
     def page(filename: str) -> str:
-        return (
-            (TEMPLATES / filename).read_text()
-            .replace("__RULES_HTML__", rules_html)
-            .replace("__RULES_JS__", rules_js)
-            .replace("__COL__", json.dumps(cfg.colors))
-            .replace("__NAME__", name)
-            .replace("__DATA__", payload)
-        )
+        return _fill(_fill((TEMPLATES / filename).read_text(), {"__RULES_HTML__": rules_html, "__RULES_JS__": rules_js}), values)
 
-    combined = (TEMPLATES / "combined_template.html").read_text().replace("__NAME__", name)
-    combined = combined.replace("__RINGS__", html_lib.escape(page("radial_template.html")))
-    return combined.replace("__LAYERS__", html_lib.escape(page("layers_template.html")))
+    frames = {
+        "__RINGS__": html_lib.escape(page("radial_template.html")),
+        "__LAYERS__": html_lib.escape(page("layers_template.html")),
+        "__NAME__": values["__NAME__"],
+    }
+    return _fill((TEMPLATES / "combined_template.html").read_text(), frames)
