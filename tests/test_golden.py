@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -127,6 +128,15 @@ class Init(unittest.TestCase):
     def test_cli_init_refuses_to_overwrite(self):
         with self.assertRaises(SystemExit):
             main(["init", str(SAMPLE)])
+
+
+class LayersTemplate(unittest.TestCase):
+    def test_hint_stays_outside_the_diagram(self):
+        text = (Path(__file__).resolve().parent.parent / "code_strata" / "templates" / "layers_template.html").read_text()
+        stage = re.search(r'<main class="stage">(.*?)</main>', text, re.S).group(1)
+        self.assertNotIn('class="hint"', stage)
+        self.assertIn('class="hint"', text.split('<main class="stage">')[0])
+        self.assertNotIn(".hint{position:absolute", text)
 
 
 class Config(unittest.TestCase):
