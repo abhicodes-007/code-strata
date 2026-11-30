@@ -1,7 +1,9 @@
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 
 from code_strata import core, scanners
@@ -127,6 +129,27 @@ class Init(unittest.TestCase):
     def test_cli_init_refuses_to_overwrite(self):
         with self.assertRaises(SystemExit):
             main(["init", str(SAMPLE)])
+
+
+class MaxBreaks(unittest.TestCase):
+    def test_build_fails_only_when_breaks_exceed_the_limit(self):
+        with tempfile.TemporaryDirectory() as t:
+            out = Path(t) / "strata.html"
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as caught:
+                    main(["build", str(SAMPLE), "--out", str(out), "--max-breaks", "13"])
+            self.assertEqual(caught.exception.code, 1)
+            self.assertTrue(out.exists())
+            message = stderr.getvalue().strip()
+            self.assertEqual(len(message.splitlines()), 1)
+            self.assertIn("14 breaks", message)
+            self.assertIn("--max-breaks 13", message)
+
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                main(["build", str(SAMPLE), "--out", str(out), "--max-breaks", "14"])
+            self.assertEqual(stderr.getvalue(), "")
 
 
 class Config(unittest.TestCase):
